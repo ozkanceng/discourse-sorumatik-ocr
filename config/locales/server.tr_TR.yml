@@ -12,6 +12,8 @@ tr_TR:
     sorumatik_app_quota_authority: "[Sorumatik OCR & AI] Bu kullanıcılar için beyin enerjisini ve günlük sınırları kim sayar: device (uygulama) veya server (API)"
     sorumatik_app_api_base_url: "[Sorumatik OCR & AI] Uygulamanın çağırdığı herkese açık Sorumatik API adresi"
     sorumatik_api_min_app_build: "[Sorumatik OCR & AI] Bu sürüm numarası ve üstündeki uygulamalar AI için API'yi kullanmalı; forum proxy'si onlara 409 use_api döner. 0 = kapalı"
+    sorumatik_app_chat_shell_percent: "[Sorumatik App] Kademeli yayın: sohbet öncelikli ana ekranı (Sor · Topluluk · Araçlar · Profil) alan girişli uygulama kullanıcısı yüzdesi, 0-100. Misafirler yalnız 100'de alır. Uygulamanın sonraki açılışında geçerli olur"
+    sorumatik_app_chat_shell_beta_usernames: "[Sorumatik App] Sohbet öncelikli ana ekranı her zaman alan kullanıcı adları (| ile ayrılmış), test için"
     sorumatik_blackboard_engine_v5_percent: "[Sorumatik Kara Tahta] Kademeli yayın: yeni oynatıcı (engine_v5) açık olan giriş yapmış kullanıcı yüzdesi, 0-100"
     sorumatik_blackboard_generation_v5_percent: "[Sorumatik Kara Tahta] Kademeli yayın: v5 çözüm üretimi (generation_v5) açık olan giriş yapmış kullanıcı yüzdesi, 0-100"
     sorumatik_blackboard_segment_tts_percent: "[Sorumatik Kara Tahta] Kademeli yayın: cümle bazlı seslendirme (segment_tts) açık olan giriş yapmış kullanıcı yüzdesi, 0-100"

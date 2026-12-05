@@ -12,6 +12,8 @@ en:
     sorumatik_app_quota_authority: "[Sorumatik OCR & AI] Who counts Brain Energy and daily limits for those users: device (app) or server (API)"
     sorumatik_app_api_base_url: "[Sorumatik OCR & AI] Public Sorumatik API address the app calls"
     sorumatik_api_min_app_build: "[Sorumatik OCR & AI] App builds at or above this number must use the API; the forum AI proxy answers 409 use_api to them. 0 = off"
+    sorumatik_app_chat_shell_percent: "[Sorumatik App] Rollout: percent of signed-in app users with the chat-first home (Ask · Community · Tools · Profile), 0-100. Guests only at 100. Applies at the next app launch"
+    sorumatik_app_chat_shell_beta_usernames: "[Sorumatik App] Usernames (| separated) that always get the chat-first home, for QA"
     sorumatik_blackboard_engine_v5_percent: "[Sorumatik Kara Tahta] Rollout: percent of signed-in users with the new player (engine_v5), 0-100"
     sorumatik_blackboard_generation_v5_percent: "[Sorumatik Kara Tahta] Rollout: percent of signed-in users with the v5 solution generation (generation_v5), 0-100"
     sorumatik_blackboard_segment_tts_percent: "[Sorumatik Kara Tahta] Rollout: percent of signed-in users with the per-sentence narration (segment_tts), 0-100"

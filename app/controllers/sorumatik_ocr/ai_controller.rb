@@ -169,66 +169,83 @@ module SorumatikOcr
       raw_voice = params[:voice].presence || "Kore"
       voice = raw_voice.to_s.match?(SecurityPolicy::TTS_VOICE_REGEX) ? raw_voice.to_s : "Kore"
       api_key = resolve_api_key
-      model = SecurityPolicy.resolve_tts_model(
+      primary_model = SecurityPolicy.resolve_tts_model(
         params[:model],
         site_setting: SiteSetting,
         fallback: "gemini-3.8-flash-lite-tts"
       )
-
-      payload = {
-        model: model,
-        input: [{
-          type: "user_input",
-          content: [{
-            type: "text",
-            text: text
-          }]
-        }],
-        response_format: {
-          type: "audio"
-        },
-        generation_config: {
-          speech_config: [
-            { voice: voice }
-          ]
-        }
-      }
+      style = params[:style].to_s.strip
+      candidates = [primary_model, "gemini-2.5-flash-tts", "gemini-2.5-flash-preview-tts"].uniq
 
       uri = URI("https://generativelanguage.googleapis.com/v1beta/interactions")
-      http = Net::HTTP.new(uri.host, uri.port)
-      http.use_ssl = true
-      http.open_timeout = 10
-      http.read_timeout = 30
+      last_code = nil
+      last_body = nil
 
-      req = Net::HTTP::Post.new(uri.request_uri, {
-        "Content-Type" => "application/json",
-        "x-goog-api-key" => api_key
-      })
-      req.body = payload.to_json
-
-      res = http.request(req)
-      if res.code.to_i == 200
-        parsed = JSON.parse(res.body)
-        steps = parsed["steps"] || []
-        audio_step = steps.reverse.find { |s| s["type"] == "model_output" }
-        audio_content = audio_step&.dig("content")&.find { |c| c["type"] == "audio" }
-        audio_base64 = audio_content&.dig("data")
-
-        if audio_base64.present?
-          clean_base64 = sanitize_wav_base64(audio_base64)
-          render json: {
-            success: true,
-            mime_type: "audio/wav",
-            audio_base64: clean_base64,
-            model: model
+      candidates.each do |candidate_model|
+        speech_entry = { voice: voice }
+        speech_entry[:style] = style[0, 300] if style.present?
+        payload = {
+          model: candidate_model,
+          input: [{
+            type: "user_input",
+            content: [{
+              type: "text",
+              text: text
+            }]
+          }],
+          response_format: {
+            type: "audio"
+          },
+          generation_config: {
+            speech_config: [speech_entry]
           }
-        else
-          render_json_error("Ses verisi üretilemedi", status: 500)
+        }
+
+        http = Net::HTTP.new(uri.host, uri.port)
+        http.use_ssl = true
+        http.open_timeout = 10
+        http.read_timeout = 30
+
+        req = Net::HTTP::Post.new(uri.request_uri, {
+          "Content-Type" => "application/json",
+          "x-goog-api-key" => api_key
+        })
+        req.body = payload.to_json
+
+        res = http.request(req)
+        if res.code.to_i == 400 && speech_entry.key?(:style)
+          payload[:generation_config][:speech_config] = [{ voice: voice }]
+          req.body = payload.to_json
+          res = http.request(req)
         end
-      else
-        Rails.logger.error("[Sorumatik AI TTS] Google TTS #{res.code}: #{res.body.to_s[0..200]}")
-        render_json_error("Google TTS servisi yanıt vermedi (Kod: #{res.code})", status: 502)
+
+        if res.code.to_i == 200
+          parsed = JSON.parse(res.body)
+          steps = parsed["steps"] || []
+          audio_step = steps.reverse.find { |s| s["type"] == "model_output" }
+          audio_content = audio_step&.dig("content")&.find { |c| c["type"] == "audio" }
+          audio_base64 = audio_content&.dig("data")
+
+          if audio_base64.present?
+            clean_base64 = sanitize_wav_base64(audio_base64)
+            return render json: {
+              success: true,
+              mime_type: "audio/wav",
+              audio_base64: clean_base64,
+              model: candidate_model
+            }
+          end
+          last_code = 502
+          next
+        end
+
+        last_code = res.code.to_i
+        last_body = res.body.to_s[0..200]
+        break unless [404, 429, 500, 502, 503, 504].include?(last_code)
       end
+
+      Rails.logger.error("[Sorumatik AI TTS] Google TTS #{last_code}: #{last_body}")
+      render_json_error("Google TTS servisi yanıt vermedi (Kod: #{last_code})", status: 502)
     rescue => e
       Rails.logger.error("[Sorumatik AI TTS] Bağlantı hatası: #{e.class}: #{e.message}")
       render_json_error("TTS servisi şu anda yanıt veremiyor", status: 500)
@@ -555,7 +572,7 @@ module SorumatikOcr
       lvl = ALLOWED_THINKING_LEVELS.include?(thinking_level.to_s.strip.downcase) ? thinking_level.to_s.strip.downcase : "default"
       if m.start_with?("gemini-2.5", "gemini-3")
         if %w[minimal low].include?(lvl)
-          is_json ? 16_384 : 12_288
+          is_json ? 32_768 : 16_384
         else
           32_768
         end
@@ -627,6 +644,20 @@ module SorumatikOcr
       response.headers["X-Accel-Buffering"] = "no"
 
       uri = URI("https://generativelanguage.googleapis.com/v1beta/models/#{model}:streamGenerateContent?alt=sse")
+      write_mutex = Mutex.new
+      done = false
+      ping_thread = Thread.new do
+        loop do
+          sleep 15
+          break if done
+          write_mutex.synchronize do
+            break if done
+            response.stream.write(": ping\n\n")
+          end
+        end
+      rescue StandardError
+        # Client disconnected or stream closed
+      end
 
       Net::HTTP.start(uri.host, uri.port, use_ssl: true, open_timeout: 10, read_timeout: 180) do |http|
         req = Net::HTTP::Post.new(uri.request_uri, {
@@ -637,19 +668,25 @@ module SorumatikOcr
 
         http.request(req) do |res|
           if res.code.to_i != 200
-            response.stream.write("data: #{ { error: "Gemini SSE hatası: #{res.code}" }.to_json }\n\n")
+            write_mutex.synchronize do
+              response.stream.write("data: #{ { error: "Gemini SSE hatası: #{res.code}" }.to_json }\n\n")
+            end
             return
           end
 
           res.read_body do |chunk|
-            response.stream.write(chunk)
+            write_mutex.synchronize { response.stream.write(chunk) }
           end
         end
       end
     rescue => e
       Rails.logger.error("[Sorumatik AI Proxy SSE Hatası] #{e.class}: #{e.message}")
-      response.stream.write("data: #{ { error: "Akış bağlantısı kesildi" }.to_json }\n\n")
+      write_mutex&.synchronize do
+        response.stream.write("data: #{ { error: "Akış bağlantısı kesildi" }.to_json }\n\n")
+      end rescue nil
     ensure
+      done = true
+      ping_thread&.kill rescue nil
       if slot
         ProxyCapacity.release(slot)
         response.stream.close rescue nil

@@ -151,6 +151,14 @@ plugins:
   sorumatik_app_chat_shell_beta_usernames:
     default: ""
     client: false
+  sorumatik_app_private_question_percent:
+    default: 0
+    min: 0
+    max: 100
+    client: false
+  sorumatik_app_private_question_beta_usernames:
+    default: ""
+    client: false
   sorumatik_blackboard_engine_v5_percent:
     default: 0
     min: 0

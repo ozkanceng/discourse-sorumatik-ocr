@@ -50,15 +50,24 @@ module SorumatikOcr
     end
 
     # Questions asked from the new app (topic created with sorumatik_ai_backend=api) are charged
-    # to the asker by the API. The first post is a question; later posts are free follow-ups.
+    # to the asker by the API. First post of a public topic is `ask_question`; first post of a
+    # private question PM is `private_question`; later posts are free `follow_up`s.
     def charge_for(source)
       first = source.respond_to?(:topic) && source.topic.respond_to?(:first_post) ? source.topic.first_post : nil
       fields = first.respond_to?(:custom_fields) ? first.custom_fields : {}
       return nil unless fields["sorumatik_ai_backend"].to_s == "api"
 
       is_question = source.respond_to?(:post_number) && source.post_number.to_i == 1
+      topic_fields = source.respond_to?(:topic) && source.topic.respond_to?(:custom_fields) ? source.topic.custom_fields : {}
+      is_private = fields["sorumatik_private_question"].to_s == "true" ||
+                   topic_fields["sorumatik_private_question"].to_s == "true"
+      feature = if is_question
+        is_private ? "private_question" : "ask_question"
+      else
+        "follow_up"
+      end
       tier = fields["sorumatik_client_tier"].to_s.strip
-      { feature: is_question ? "ask_question" : "follow_up", key: "qa:post:#{source.id}",
+      { feature: feature, key: "qa:post:#{source.id}",
         tier: tier.empty? ? nil : tier }
     end
 

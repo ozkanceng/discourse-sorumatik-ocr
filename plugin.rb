@@ -93,6 +93,7 @@ after_initialize do
   require_relative "app/controllers/sorumatik_ocr/ai_solve_controller"
   require_relative "app/controllers/sorumatik_ocr/ai_config_controller"
   require_relative "app/controllers/sorumatik_ocr/ai_controller"
+  require_relative "app/controllers/sorumatik_ocr/private_questions_controller"
   require_relative "app/models/sorumatik_ocr/ai_generation"
   require_relative "lib/sorumatik_ocr/gemini_answer_stream"
   require_relative "lib/sorumatik_ocr/api_answer_stream"
@@ -151,6 +152,25 @@ after_initialize do
     end
   end
 
+  if defined?(::TopicList) && TopicList.respond_to?(:preloaded_custom_fields)
+    TopicList.preloaded_custom_fields << "sorumatik_private_question"
+    TopicList.preloaded_custom_fields << "sorumatik_category_id"
+  end
+
+  add_to_serializer(:topic_list_item, :sorumatik_private_question, include_condition: -> {
+    object.custom_fields["sorumatik_private_question"].to_s == "true"
+  }) { true }
+  add_to_serializer(:topic_list_item, :sorumatik_category_id, include_condition: -> {
+    object.custom_fields["sorumatik_category_id"].to_i > 0
+  }) { object.custom_fields["sorumatik_category_id"].to_i }
+
+  add_to_serializer(:topic_view, :sorumatik_private_question, include_condition: -> {
+    object.topic.custom_fields["sorumatik_private_question"].to_s == "true"
+  }) { true }
+  add_to_serializer(:topic_view, :sorumatik_category_id, include_condition: -> {
+    object.topic.custom_fields["sorumatik_category_id"].to_i > 0
+  }) { object.topic.custom_fields["sorumatik_category_id"].to_i }
+
   add_to_serializer(:topic_view, :sorumatik_pending_generation) do
     generation = SorumatikOcr::AiGeneration.where(topic_id: object.topic.id)
       .order(created_at: :desc, id: :desc).first
@@ -188,6 +208,7 @@ after_initialize do
     post "/ai/solve" => "ai#solve"
     post "/save-study" => "ai_config#save_study"
     post "/save-solution" => "ai_config#save_solution"
+    post "/private-question" => "private_questions#create"
     get  "/ai-generations/active" => "ai_generations#active"
     post "/ai-generations" => "ai_generations#create"
     post "/ai-generations/claim" => "ai_generations#claim"

@@ -130,47 +130,56 @@ module ::Jobs
                                .where(deleted_at: nil)
       end
 
-      orphaned_topics.find_each do |topic|
-        first_post = topic.first_post
-        next unless first_post && first_post.deleted_at.nil? && first_post.post_type == Post.types[:regular]
-        next if first_post.user_id == bot.id
-        next if SorumatikOcr::SecurityPolicy.spam_or_ineligible_post?(first_post)
+      # Also recover orphaned Private Question PMs flagged by PrivateQuestionsController.
+      orphaned_private_topics = Topic.joins(:_custom_fields)
+                                     .where(archetype: "private_message", posts_count: 1, deleted_at: nil)
+                                     .where(topic_custom_fields: { name: "sorumatik_private_question", value: "true" })
+                                     .where("topics.created_at > ? AND topics.created_at < ?", 24.hours.ago, 95.seconds.ago)
+                                     .distinct
 
-        has_bot_answer = topic.posts.where(user_id: bot.id).exists?
-        next if has_bot_answer
+      [orphaned_topics, orphaned_private_topics].each do |scope|
+        scope.find_each do |topic|
+          first_post = topic.first_post
+          next unless first_post && first_post.deleted_at.nil? && first_post.post_type == Post.types[:regular]
+          next if first_post.user_id == bot.id
+          next if SorumatikOcr::SecurityPolicy.spam_or_ineligible_post?(first_post)
 
-        gen = SorumatikOcr::AiGeneration.find_by(source_post_id: first_post.id)
-        next if gen && %w[completed persisting generating].include?(gen.state)
+          has_bot_answer = topic.posts.where(user_id: bot.id).exists?
+          next if has_bot_answer
 
-        # Track recovery attempts per topic to prevent infinite retries
-        attempts = topic.custom_fields["sorumatik_recover_attempts"].to_i
-        next if attempts >= MAX_RECOVER_ATTEMPTS
+          gen = SorumatikOcr::AiGeneration.find_by(source_post_id: first_post.id)
+          next if gen && %w[completed persisting generating].include?(gen.state)
 
-        # If generation exists and failed non-retryably or already exhausted recover_attempts, skip
-        if gen && gen.state == "failed"
-          gen_attempts = (gen.metrics&.dig("recover_attempts") || 0).to_i
-          next if gen_attempts >= MAX_RECOVER_ATTEMPTS
+          # Track recovery attempts per topic to prevent infinite retries
+          attempts = topic.custom_fields["sorumatik_recover_attempts"].to_i
+          next if attempts >= MAX_RECOVER_ATTEMPTS
 
-          retryable = gen.error&.dig("retryable")
-          retryable = gen.error&.dig(:retryable) if retryable.nil?
-          err_code = (gen.error&.dig("code") || gen.error&.dig(:code)).to_s
-          next if retryable == false && !%w[worker_interrupted persistence_failed].include?(err_code)
-        end
+          # If generation exists and failed non-retryably or already exhausted recover_attempts, skip
+          if gen && gen.state == "failed"
+            gen_attempts = (gen.metrics&.dig("recover_attempts") || 0).to_i
+            next if gen_attempts >= MAX_RECOVER_ATTEMPTS
 
-        topic.custom_fields["sorumatik_recover_attempts"] = attempts + 1
-        topic.save_custom_fields(true)
+            retryable = gen.error&.dig("retryable")
+            retryable = gen.error&.dig(:retryable) if retryable.nil?
+            err_code = (gen.error&.dig("code") || gen.error&.dig(:code)).to_s
+            next if retryable == false && !%w[worker_interrupted persistence_failed].include?(err_code)
+          end
 
-        Rails.logger.info(
-          "[Sorumatik AI] SorumatikRecoverAnswers recovering orphaned topic ##{topic.id} " \
-          "(attempt #{attempts + 1}/#{MAX_RECOVER_ATTEMPTS})"
-        )
-        begin
-          SorumatikOcr::AnswerGeneration.start!(first_post, fallback: true)
-        rescue StandardError => e
-          Rails.logger.warn(
-            "[Sorumatik AI] Recovery failed for topic ##{topic.id} " \
-            "(attempt #{attempts + 1}/#{MAX_RECOVER_ATTEMPTS}): #{e.class} - #{e.message}"
+          topic.custom_fields["sorumatik_recover_attempts"] = attempts + 1
+          topic.save_custom_fields(true)
+
+          Rails.logger.info(
+            "[Sorumatik AI] SorumatikRecoverAnswers recovering orphaned topic ##{topic.id} " \
+            "(attempt #{attempts + 1}/#{MAX_RECOVER_ATTEMPTS})"
           )
+          begin
+            SorumatikOcr::AnswerGeneration.start!(first_post, fallback: true)
+          rescue StandardError => e
+            Rails.logger.warn(
+              "[Sorumatik AI] Recovery failed for topic ##{topic.id} " \
+              "(attempt #{attempts + 1}/#{MAX_RECOVER_ATTEMPTS}): #{e.class} - #{e.message}"
+            )
+          end
         end
       end
     end

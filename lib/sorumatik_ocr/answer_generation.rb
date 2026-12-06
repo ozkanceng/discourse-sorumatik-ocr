@@ -49,8 +49,22 @@ module SorumatikOcr
       (current - created) < lease_seconds
     end
 
+    def self.private_question_topic?(topic)
+      return false unless topic
+      return false unless topic.respond_to?(:private_message?) && topic.private_message?
+      return true if topic.respond_to?(:custom_fields) &&
+                     topic.custom_fields["sorumatik_private_question"].to_s == "true"
+
+      first_post = topic.respond_to?(:first_post) ? topic.first_post : nil
+      !!(first_post&.respond_to?(:custom_fields) &&
+        first_post.custom_fields["sorumatik_private_question"].to_s == "true")
+    end
+
     def self.question_topic?(topic)
       return false unless topic
+      if topic.respond_to?(:private_message?) && topic.private_message?
+        return private_question_topic?(topic)
+      end
       return true if topic.respond_to?(:tags) && topic.tags.respond_to?(:exists?) && topic.tags.exists?(name: "soru-cozumu")
       return true if topic.respond_to?(:custom_fields) && topic.custom_fields["client_edge_solve"].to_s == "true"
 
@@ -72,10 +86,6 @@ module SorumatikOcr
         return false
       end
 
-      # Kategori ayarı boş bırakılmışsa (varsayılan), tüm genel forum kategorilerindeki soruları kapsar.
-      # Özel mesajlar (PM) otomatik soru konusu sayılmaz.
-      return false if topic.respond_to?(:private_message?) && topic.private_message?
-
       true
     end
 
@@ -90,6 +100,9 @@ module SorumatikOcr
       return true if defined?(AiGeneration) && AiGeneration.respond_to?(:exists?) && AiGeneration.exists?(source_post_id: source.id)
       return false unless question_topic?(source.topic)
       return true if source.post_number == 1
+      # In a 1-on-1 private question PM with the AI bot, every follow-up by the
+      # asker is directed to the bot even without an explicit @mention.
+      return true if private_question_topic?(source.topic)
       bot = SiteSetting.gemini_ai_solve_bot_username.presence || "sorumatik_ai"
       mentioned = source.raw.to_s.match?(/@(?:#{Regexp.escape(bot)}|sorumatik_ai|sorumatik-ai|sorumatik_uzman_bot)\b/i)
       replied_to_bot = source.reply_to_post&.user&.username.to_s.casecmp?(bot) ||

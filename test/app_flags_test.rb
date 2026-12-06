@@ -63,7 +63,9 @@ module SiteSetting
   class << self
     attr_accessor :gemini_ai_solve_bot_username,
                   :sorumatik_app_chat_shell_percent,
-                  :sorumatik_app_chat_shell_beta_usernames
+                  :sorumatik_app_chat_shell_beta_usernames,
+                  :sorumatik_app_private_question_percent,
+                  :sorumatik_app_private_question_beta_usernames
   end
 end unless defined?(SiteSetting)
 
@@ -89,11 +91,13 @@ class AppFlagsTest < Minitest::Test
     SiteSetting.gemini_ai_solve_bot_username = "sorumatik_ai"
     SiteSetting.sorumatik_app_chat_shell_percent = 0
     SiteSetting.sorumatik_app_chat_shell_beta_usernames = ""
+    SiteSetting.sorumatik_app_private_question_percent = 0
+    SiteSetting.sorumatik_app_private_question_beta_usernames = ""
   end
 
   def test_off_by_default_for_users_and_guests
-    assert_equal({ "chat_shell" => false }, Flags.for_user(FakeUser.new(7, "ayse")))
-    assert_equal({ "chat_shell" => false }, Flags.for_user(nil))
+    assert_equal({ "chat_shell" => false, "private_question" => false }, Flags.for_user(FakeUser.new(7, "ayse")))
+    assert_equal({ "chat_shell" => false, "private_question" => false }, Flags.for_user(nil))
   end
 
   def test_guests_get_it_only_at_hundred_percent
@@ -148,17 +152,34 @@ class AppFlagsTest < Minitest::Test
     controller.show
     json = controller.rendered[:json]
     assert_equal 200, controller.rendered[:status]
-    assert_equal({ "chat_shell" => true }, json[:app_flags])
+    assert_equal({ "chat_shell" => true, "private_question" => false }, json[:app_flags])
     assert_equal "", json[:api_key]
+  end
+
+  def test_private_question_rollout_flag
+    SiteSetting.sorumatik_app_private_question_beta_usernames = "ozkan"
+    assert_equal true, Flags.for_user(FakeUser.new(9, "Ozkan"))["private_question"]
+    assert_equal false, Flags.for_user(FakeUser.new(10, "ali"))["private_question"]
+    assert_equal false, Flags.for_user(nil)["private_question"]
+
+    SiteSetting.sorumatik_app_private_question_percent = 100
+    assert_equal true, Flags.for_user(FakeUser.new(10, "ali"))["private_question"]
   end
 
   def test_settings_default_to_off_and_have_admin_text
     settings = YAML.load_file(File.expand_path("../config/settings.yml", __dir__))["plugins"]
     assert_equal 0, settings.fetch("sorumatik_app_chat_shell_percent")["default"]
     assert_equal "", settings.fetch("sorumatik_app_chat_shell_beta_usernames")["default"]
+    assert_equal 0, settings.fetch("sorumatik_app_private_question_percent")["default"]
+    assert_equal "", settings.fetch("sorumatik_app_private_question_beta_usernames")["default"]
     %w[en tr tr_TR].each do |locale|
       texts = YAML.load_file(File.expand_path("../config/locales/server.#{locale}.yml", __dir__))[locale]["site_settings"]
-      %w[sorumatik_app_chat_shell_percent sorumatik_app_chat_shell_beta_usernames].each do |name|
+      %w[
+        sorumatik_app_chat_shell_percent
+        sorumatik_app_chat_shell_beta_usernames
+        sorumatik_app_private_question_percent
+        sorumatik_app_private_question_beta_usernames
+      ].each do |name|
         assert texts.key?(name), "#{name} needs #{locale} admin text"
       end
     end

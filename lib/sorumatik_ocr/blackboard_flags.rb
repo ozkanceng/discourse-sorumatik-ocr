@@ -17,7 +17,8 @@ module SorumatikOcr
   # sent at all, so each app version keeps its own default and the server never
   # turns on something an older version shipped switched off.
   module BlackboardFlags
-    KEYS = %w[engine_v5 generation_v5 segment_tts export_v2 verify_answers server_quota answer_mark].freeze
+    KEYS = %w[engine_v5 generation_v5 segment_tts export_v2 verify_answers server_quota answer_mark
+              lesson_pool].freeze
     FEATURE_KEY = /\A[a-z0-9_]{1,64}\z/.freeze
 
     module_function

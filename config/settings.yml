@@ -194,6 +194,11 @@ plugins:
     min: 0
     max: 100
     client: false
+  sorumatik_blackboard_lesson_pool_percent:
+    default: 0
+    min: 0
+    max: 100
+    client: false
   sorumatik_blackboard_disabled_features:
     default: ""
     type: list

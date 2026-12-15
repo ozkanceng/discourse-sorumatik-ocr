@@ -64,7 +64,8 @@ module SiteSetting
                   :sorumatik_blackboard_engine_v5_percent, :sorumatik_blackboard_generation_v5_percent,
                   :sorumatik_blackboard_segment_tts_percent, :sorumatik_blackboard_export_v2_percent,
                   :sorumatik_blackboard_verify_answers_percent, :sorumatik_blackboard_server_quota_percent,
-                  :sorumatik_blackboard_answer_mark_percent, :sorumatik_blackboard_disabled_features
+                  :sorumatik_blackboard_answer_mark_percent, :sorumatik_blackboard_lesson_pool_percent,
+                  :sorumatik_blackboard_disabled_features
   end
 end
 
@@ -178,6 +179,7 @@ class BlackboardV5ServerTest < Minitest::Test
       texts = YAML.load_file(File.expand_path("../config/locales/server.#{file}.yml", __dir__))[root]["site_settings"]
       assert texts.key?("sorumatik_blackboard_disabled_features"), file
       assert texts.key?("sorumatik_blackboard_answer_mark_percent"), file
+      assert texts.key?("sorumatik_blackboard_lesson_pool_percent"), file
     end
   end
 

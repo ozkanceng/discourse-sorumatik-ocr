@@ -189,3 +189,44 @@ plugins:
     min: 0
     max: 100
     client: false
+  sorumatik_blackboard_answer_mark_percent:
+    default: 0
+    min: 0
+    max: 100
+    client: false
+  sorumatik_blackboard_disabled_features:
+    default: ""
+    type: list
+    choices:
+      - video_lesson
+      - pinned_figure
+      - stage_layout
+      - figure_flow
+      - figure_scale
+      - figure_gate
+      - figure_annotate
+      - board_table
+      - board_labels
+      - option_strip
+      - concept_visuals
+      - diagram_kinds_v2
+      - move_ops
+      - server_checkpoints
+      - svg_figure
+      - photo_overlay
+      - photo_overlay_focus_zoom
+      - photo_overlay_primitives_v2
+      - function_plot
+      - geoscene_v2
+      - solid_3d
+      - sign_table
+      - physics_scene
+      - chemistry_diagram
+      - interactive_board
+      - streaming_steps
+      - native_video_export
+      - notify_when_ready
+      - offline_download
+      - end_card
+      - link_share
+    client: false

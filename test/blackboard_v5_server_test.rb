@@ -63,7 +63,8 @@ module SiteSetting
                   :sorumatik_blackboard_beta_usernames,
                   :sorumatik_blackboard_engine_v5_percent, :sorumatik_blackboard_generation_v5_percent,
                   :sorumatik_blackboard_segment_tts_percent, :sorumatik_blackboard_export_v2_percent,
-                  :sorumatik_blackboard_verify_answers_percent, :sorumatik_blackboard_server_quota_percent
+                  :sorumatik_blackboard_verify_answers_percent, :sorumatik_blackboard_server_quota_percent,
+                  :sorumatik_blackboard_answer_mark_percent, :sorumatik_blackboard_disabled_features
   end
 end
 
@@ -90,6 +91,7 @@ class BlackboardV5ServerTest < Minitest::Test
     SiteSetting.gemini_ai_solve_bot_username = "sorumatik_ai"
     SiteSetting.gemini_tts_require_login = false
     SiteSetting.sorumatik_blackboard_beta_usernames = ""
+    SiteSetting.sorumatik_blackboard_disabled_features = ""
     Flags::KEYS.each { |key| SiteSetting.public_send(:"sorumatik_blackboard_#{key}_percent=", 0) }
   end
 
@@ -133,8 +135,55 @@ class BlackboardV5ServerTest < Minitest::Test
     assert(Flags.for_user(FakeUser.new(4, "other")).values.none?)
   end
 
+  def test_a_feature_is_sent_only_while_it_is_switched_off
+    refute Flags.for_user(nil).key?("pinned_figure"), "not listed: the app keeps its own default"
+    SiteSetting.sorumatik_blackboard_disabled_features = "pinned_figure|video_lesson"
+    flags = Flags.for_user(nil)
+    assert_equal false, flags["pinned_figure"]
+    assert_equal false, flags["video_lesson"]
+    refute flags.key?("board_table")
+    SiteSetting.sorumatik_blackboard_disabled_features = ""
+    refute Flags.for_user(nil).key?("pinned_figure")
+  end
+
+  def test_the_off_switch_wins_over_beta_and_rollout
+    SiteSetting.sorumatik_blackboard_beta_usernames = "dersnotu"
+    SiteSetting.sorumatik_blackboard_answer_mark_percent = 100
+    SiteSetting.sorumatik_blackboard_disabled_features = "answer_mark|stage_layout"
+    flags = Flags.for_user(FakeUser.new(3, "dersnotu"))
+    assert_equal false, flags["answer_mark"]
+    assert_equal false, flags["stage_layout"]
+    assert_equal true, flags["engine_v5"]
+  end
+
+  def test_the_off_switch_ignores_malformed_keys_and_takes_new_ones
+    SiteSetting.sorumatik_blackboard_disabled_features = " future_feature ,<script>| |Solid 3D|future_feature"
+    assert_equal ["future_feature"], Flags.disabled_features(SiteSetting)
+  end
+
+  def test_a_missing_setting_switches_nothing_off
+    bare = Object.new
+    assert_equal Flags::KEYS.sort, Flags.for_user(nil, site_setting: bare).keys.sort
+  end
+
+  def test_the_off_switch_setting_lists_valid_features_and_has_locale_text
+    settings = YAML.load_file(File.expand_path("../config/settings.yml", __dir__))["plugins"]
+    setting = settings.fetch("sorumatik_blackboard_disabled_features")
+    assert_equal "list", setting["type"]
+    assert_equal "", setting["default"], "nothing is switched off by an update"
+    assert_equal setting["choices"].uniq, setting["choices"]
+    assert(setting["choices"].all? { |key| key.match?(Flags::FEATURE_KEY) })
+    assert_empty setting["choices"] & Flags::KEYS, "rollout flags have their own percentage"
+    { "en" => "en", "tr" => "tr", "tr_TR" => "tr_TR" }.each do |file, root|
+      texts = YAML.load_file(File.expand_path("../config/locales/server.#{file}.yml", __dir__))[root]["site_settings"]
+      assert texts.key?("sorumatik_blackboard_disabled_features"), file
+      assert texts.key?("sorumatik_blackboard_answer_mark_percent"), file
+    end
+  end
+
   def test_ai_config_carries_the_flags_and_never_a_key
     SiteSetting.sorumatik_blackboard_server_quota_percent = 100
+    SiteSetting.sorumatik_blackboard_disabled_features = "pinned_figure"
     controller = Class.new(SorumatikOcr::AiConfigController) do
       attr_accessor :current_user
       attr_reader :rendered
@@ -150,6 +199,7 @@ class BlackboardV5ServerTest < Minitest::Test
     json = controller.rendered[:json]
     assert_equal true, json[:blackboard_flags]["server_quota"]
     assert_equal false, json[:blackboard_flags]["engine_v5"]
+    assert_equal false, json[:blackboard_flags]["pinned_figure"]
     assert_equal "", json[:api_key]
   end
 

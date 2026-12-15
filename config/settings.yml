@@ -199,6 +199,21 @@ plugins:
     min: 0
     max: 100
     client: false
+  sorumatik_blackboard_step_build_percent:
+    default: 0
+    min: 0
+    max: 100
+    client: false
+  sorumatik_blackboard_graph_points_percent:
+    default: 0
+    min: 0
+    max: 100
+    client: false
+  sorumatik_blackboard_photo_marks_percent:
+    default: 0
+    min: 0
+    max: 100
+    client: false
   sorumatik_blackboard_disabled_features:
     default: ""
     type: list

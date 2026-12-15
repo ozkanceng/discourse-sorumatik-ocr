@@ -23,6 +23,7 @@ en:
     sorumatik_blackboard_verify_answers_percent: "[Sorumatik Kara Tahta] Rollout: percent of signed-in users with the second answer check badge (verify_answers), 0-100"
     sorumatik_blackboard_server_quota_percent: "[Sorumatik Kara Tahta] Rollout: percent of signed-in users with the server-side daily quota (server_quota), 0-100"
     sorumatik_blackboard_answer_mark_percent: "[Sorumatik Blackboard] Rollout: percent of signed-in users with the answer marked on the figure (answer_mark), 0-100"
+    sorumatik_blackboard_lesson_pool_percent: "[Sorumatik Blackboard] Rollout: percent of signed-in users who get and share video topic lessons (lesson_pool), 0-100"
     sorumatik_blackboard_disabled_features: "[Sorumatik Blackboard] Emergency off switch: the chosen features turn off in the app for everybody (test accounts included), without a new release. The app reads this on start, when it returns to the front and before a new video, at most every 5 minutes. Empty = each app version keeps its own default. Remove a feature from the list to turn it back on"
     gemini_ocr_enabled: "[Sorumatik OCR & AI] Enable plugin and OCR endpoint (/sorumatik/ocr)"
     gemini_ocr_api_key: "[Sorumatik OCR & AI] Google Gemini API Secret Key (securely used server-side for OCR and AI operations)"

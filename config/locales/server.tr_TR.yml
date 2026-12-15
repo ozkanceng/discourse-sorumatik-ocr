@@ -23,6 +23,7 @@ tr_TR:
     sorumatik_blackboard_verify_answers_percent: "[Sorumatik Kara Tahta] Kademeli yayın: ikinci cevap kontrolü rozeti (verify_answers) açık olan giriş yapmış kullanıcı yüzdesi, 0-100"
     sorumatik_blackboard_server_quota_percent: "[Sorumatik Kara Tahta] Kademeli yayın: sunucu tarafı günlük kota (server_quota) açık olan giriş yapmış kullanıcı yüzdesi, 0-100"
     sorumatik_blackboard_answer_mark_percent: "[Sorumatik Kara Tahta] Kademeli yayın: cevabı şekil üzerinde işaretleme (answer_mark) açık olan giriş yapmış kullanıcı yüzdesi, 0-100"
+    sorumatik_blackboard_lesson_pool_percent: "[Sorumatik Kara Tahta] Kademeli yayın: ortak video ders havuzu (lesson_pool) açık olan giriş yapmış kullanıcı yüzdesi, 0-100"
     sorumatik_blackboard_disabled_features: "[Sorumatik Kara Tahta] Acil kapatma: seçilen özellikler uygulamada herkes için kapanır (test hesapları dahil), yeni sürüm gerekmez. Uygulama bunu açılışta, öne gelince ve yeni video üretmeden önce okur, en sık 5 dakikada bir. Boş = her sürüm kendi varsayılanını kullanır. Geri açmak için listeden çıkarın"
     gemini_ocr_enabled: "[Sorumatik OCR & AI] Eklentiyi ve OCR uç noktasını (/sorumatik/ocr) aktif et"
     gemini_ocr_api_key: "[Sorumatik OCR & AI] Google Gemini API Gizli Anahtarı (Tüm OCR ve Yapay Zeka işlemleri için sunucu tarafında güvenle kullanılır)"

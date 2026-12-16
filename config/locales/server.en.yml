@@ -53,6 +53,16 @@ en:
     sorumatik_ai_generation_streaming_percent: "[Sorumatik OCR & AI] Percentage of users receiving live AI generation events (0-100)"
     sorumatik_client_heartbeat_timeout_seconds: "[Sorumatik OCR & AI] Seconds without a device heartbeat before the server takes over a device-generated answer"
     gemini_ai_proxy_max_concurrent_streams: "[Sorumatik OCR & AI] Maximum concurrent Gemini streams through the AI proxy across all web workers (about half of UNICORN_WORKERS)"
+  system_messages:
+    sorumatik_ai_credit:
+      title: "AI credit ran out"
+      subject_template: "AI credit ran out, questions are waiting"
+      text_body_template: |
+        Google Gemini refuses to answer questions because the prepaid credit ran out (error 402).
+
+        What to do: add credit on the [Google AI Studio billing](https://aistudio.google.com/billing) page.
+
+        Questions from the last 24 hours are answered by themselves within 10 minutes after the credit arrives. If it does not arrive, you get another message in 12 hours.
   sorumatik_ocr:
     api_key_missing: "Gemini OCR API key is not configured on the server."
     image_missing: "No image file provided in request."

@@ -86,7 +86,7 @@ class ThinkingConfigTest < Minitest::Test
   end
 
   def test_answer_generation_olympiad_timeout_and_max_output_tokens
-    assert_equal 180, SorumatikOcr::AnswerGeneration::MAX_SECONDS
+    assert_equal 220, SorumatikOcr::AnswerGeneration::MAX_SECONDS
     assert_equal 90, SorumatikOcr::AnswerGeneration::CLIENT_LEASE_SECONDS
 
     assert_equal 32_768, SorumatikOcr::AnswerGeneration.resolve_solve_max_output_tokens("gemini-3.7-flash", "default")

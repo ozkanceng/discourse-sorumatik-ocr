@@ -92,6 +92,45 @@ class GeminiAnswerStreamTest < Minitest::Test
     assert_equal 1, responses.length
   end
 
+  # chunks: [seconds since the start, bytes]; the clock jumps as they are read.
+  def timed_stream(chunks, deadline: 220)
+    now = 1000.0
+    reply = Response.new("200", nil)
+    reply.define_singleton_method(:read_body) { |&block| chunks.each { |at, chunk| now = 1000.0 + at; block.call(chunk) } }
+    http = Object.new
+    http.define_singleton_method(:request) { |_request, &block| block.call(reply) }
+    text = +""
+    result = :ok
+    Process.stub(:clock_gettime, ->(*_) { now }) do
+      provider = Stream.new(model: "gemini-3.8-flash", api_key: "k", payload: {}, metrics: {}, deadline: 1000.0 + deadline)
+      Net::HTTP.stub(:start, ->(*_args, **_options, &block) { block.call(http) }) { provider.each_delta { |delta| text << delta } }
+    rescue Stream::Failure => e
+      result = e.code
+    end
+    [result, text]
+  end
+
+  def test_an_answer_being_written_is_not_cut_at_the_deadline
+    assert_equal [:ok, "Uzun cevap"], timed_stream([[215, frame("Uzun ", finish: nil)], [240, frame("cevap")]])
+  end
+
+  def test_writing_time_is_limited_too
+    assert_equal ["generation_timeout", "Uzun "], timed_stream([[215, frame("Uzun ", finish: nil)], [256, frame("cevap")]])
+  end
+
+  def test_early_text_does_not_shorten_the_deadline
+    assert_equal [:ok, "Uzun cevap"], timed_stream([[5, frame("Uzun ", finish: nil)], [200, frame("cevap")]])
+  end
+
+  def test_keep_alive_pings_do_not_extend_the_deadline
+    ping = ": ping\n\n"
+    assert_equal ["generation_timeout", ""], timed_stream([[210, ping], [225, ping], [230, frame("geç")]])
+  end
+
+  def test_without_text_the_deadline_still_holds
+    assert_equal ["generation_timeout", ""], timed_stream([[221, frame("geç")]])
+  end
+
   def test_malformed_frame_cannot_succeed
     error = assert_raises(Stream::Failure) { run_stream([Response.new("200", ["data: {broken}\n\n"])]) }
     assert_equal "invalid_stream_frame", error.code

@@ -314,7 +314,7 @@ class SecurityPolicyTest < Minitest::Test
     assert SorumatikOcr::AnswerGeneration.managed_source?(post)
   end
 
-  def test_generation_timeout_is_not_retried
+  def test_generation_timeout_is_left_to_the_recovery_job
     student = FakeUser.new(20, "ogrenci", true, false, false, false, 1, false)
     topic = FakeTopic.new(60, "İntegral Sorusu", nil, {}, [], nil, true)
     source = FakePost.new(60, 60, 20, 1, 1, nil, false, student, topic, "İntegral sorusu", {}, Time.now)
@@ -331,7 +331,8 @@ class SecurityPolicyTest < Minitest::Test
     end
 
     assert_equal "failed", gen.state
-    assert_equal false, gen.error[:retryable]
+    # Nothing was shown, so the recovery job and the retry button may run it again.
+    assert_equal true, gen.error[:retryable]
     assert_empty Jobs.enqueued
   end
 

@@ -5,13 +5,27 @@ require "digest"
 require "securerandom"
 require_relative "security_policy"
 require_relative "rollout_flags"
+require_relative "credit_alert"
 
 module SorumatikOcr
   class AnswerGeneration
-    MAX_SECONDS = 180
+    # Time to the first visible text. Hard photo questions think for minutes;
+    # on live data 0.7% needed more than 180 s. With WRITING_SECONDS this stays
+    # inside the API's 260 s charge lease and its 240 s read timeout.
+    MAX_SECONDS = 220
     CLIENT_LEASE_SECONDS = 90
     MAX_GENERATION_ATTEMPTS = 3
     MAX_SAVE_ATTEMPTS = 3
+    # How often the recovery job may run a failed answer again.
+    MAX_RECOVER_ATTEMPTS = 2
+    # A follow-up sent while the previous answer is still being written waits
+    # this long for it, so the model knows what it already said.
+    PREVIOUS_ANSWER_WAIT_SECONDS = 20
+    # The provider refused the call because the prepaid credit ran out.
+    CREDIT_EXHAUSTED = "provider_402"
+    TRANSIENT_CODES = %w[provider_429 provider_500 provider_502 provider_503 provider_504 upstream_429 upstream_503 provider_connection_failed].freeze
+    # Metrics that must survive a new run of the same answer.
+    KEPT_METRICS = %w[fallback recover_attempts timed_out].freeze
     # Protocol 4: the device generates the answer and saves it; the server only
     # takes over through the fallback job or stale-heartbeat recovery.
     CLIENT_GENERATION_PROTOCOL = 4
@@ -330,14 +344,21 @@ module SorumatikOcr
       return persist! if !claimed && @generation.state == "persisting"
       return unless claimed
 
+      kept_metrics = (@generation.metrics || {}).slice(*KEPT_METRICS)
+      @metrics = kept_metrics.merge("queue_ms" => ((Time.current - @generation.created_at) * 1000).round)
       @started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
-      @deadline = @started + MAX_SECONDS
-      @metrics = { "queue_ms" => ((Time.current - @generation.created_at) * 1000).round }
       @generation.publish!
       source = @generation.source_post
+      if source
+        waited = wait_for_previous_answer(source)
+        @metrics["previous_answer_wait_ms"] = waited if waited > 0
+      end
+      @started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+      @deadline = @started + MAX_SECONDS
+      touch_heartbeat!
       raise GeminiAnswerStream::Failure.new("access_revoked") unless source && source.deleted_at.nil? && Guardian.new(source.user).can_see?(source.topic)
       raise GeminiAnswerStream::Failure.new("ineligible_source") if SecurityPolicy.spam_or_ineligible_post?(source)
-      is_fallback = @generation.metrics&.[]("fallback") == true
+      is_fallback = @metrics["fallback"] == true
       raise GeminiAnswerStream::Failure.new("client_owned_source") if !is_fallback && self.class.client_owned_source?(source)
       key = SorumatikOcr.resolve_api_key
       via_api = AnswerBackend.api_for?(source.user)
@@ -355,6 +376,9 @@ module SorumatikOcr
       @metrics["images_ready_ms"] = elapsed
       raw_level = SiteSetting.respond_to?(:gemini_ai_solve_thinking_level) ? SiteSetting.gemini_ai_solve_thinking_level.to_s.strip.downcase : "default"
       level = %w[default minimal low medium high].include?(raw_level) ? raw_level : "default"
+      # An earlier run used up its time. Medium finished 13 of 16 such questions;
+      # lower levels are fast but got half of them wrong.
+      level = "medium" if @metrics["timed_out"] && level == "high"
       gen_config = { maxOutputTokens: self.class.resolve_solve_max_output_tokens(model, level) }
       if model.to_s.start_with?("gemini-2.5")
         if level != "default"
@@ -460,13 +484,14 @@ module SorumatikOcr
       unless @generation.terminal?
         current_attempts = @generation.respond_to?(:attempts) ? @generation.attempts.to_i : 1
         is_transient = code.to_s != "quota_exceeded" && (e.respond_to?(:retryable) && e.retryable) ||
-                       %w[provider_429 provider_500 provider_502 provider_503 provider_504 upstream_429 upstream_503 provider_connection_failed].include?(code.to_s)
-        
+                       TRANSIENT_CODES.include?(code.to_s)
+        @metrics ||= @generation.metrics || {}
+
         if is_transient && current_attempts < MAX_GENERATION_ATTEMPTS
           @generation.update!(
             state: "queued",
             sequence: @generation.sequence + 1,
-            metrics: @metrics || {},
+            metrics: @metrics,
             error: { code: code, message: "Geçici bağlantı hatası, yeniden deneniyor...", retryable: true }
           )
           @generation.publish!
@@ -474,15 +499,24 @@ module SorumatikOcr
         else
           stripped_raw = raw ? raw.strip : ""
           final_raw = stripped_raw.empty? ? @generation.raw : stripped_raw
-          message = code.to_s == "quota_exceeded" ? "Beyin enerjin bitti. Enerji dolunca ya da PRO ile devam edebilirsin." : "Yanıt tamamlanamadı."
-          @generation.update!(
+          # Nothing was shown yet and the cause passes: the recovery job and the
+          # student's retry button may run it again. Partial text is never rerun.
+          out_of_credit = code.to_s == CREDIT_EXHAUSTED
+          timed_out = code.to_s == "generation_timeout"
+          can_rerun = final_raw.to_s.strip.empty? && (out_of_credit || is_transient || timed_out)
+          @metrics["timed_out"] = true if timed_out
+          attrs = {
             state: "failed",
             sequence: @generation.sequence + 1,
             raw: final_raw,
-            metrics: @metrics || {},
-            error: { code: code, message: message, retryable: false }
-          )
+            metrics: @metrics,
+            error: { code: code, message: failure_message(code.to_s, can_rerun), retryable: can_rerun }
+          }
+          # A refused call costs nothing, so it does not use up the paid attempts.
+          attrs[:attempts] = 0 if can_rerun && !timed_out && @generation.respond_to?(:attempts)
+          @generation.update!(attrs)
           @generation.publish!
+          CreditAlert.notify! if out_of_credit
         end
       end
       Rails.logger.warn("sorumatik_ai failed generation_id=#{@generation.generation_id} code=#{code} error=#{e.class}")
@@ -564,6 +598,30 @@ module SorumatikOcr
       ((Process.clock_gettime(Process::CLOCK_MONOTONIC) - @started) * 1000).round
     end
 
+    # Keeps the stale-worker recovery away while no text arrives.
+    def touch_heartbeat!
+      @generation.update_columns(heartbeat_at: Time.current) if @generation.respond_to?(:heartbeat_at)
+    rescue StandardError => e
+      Rails.logger.warn("sorumatik_ai heartbeat_failed generation_id=#{@generation.generation_id} error=#{e.class}")
+    end
+
+    def failure_message(code, can_rerun)
+      return "Beyin enerjin bitti. Enerji dolunca ya da PRO ile devam edebilirsin." if code == "quota_exceeded"
+      recovers = can_rerun && (code == CREDIT_EXHAUSTED || @metrics["recover_attempts"].to_i < MAX_RECOVER_ATTEMPTS)
+      recovers ? "Cevabın hazırlanıyor, biraz uzun sürebilir. Hazır olunca haber vereceğiz." : "Yanıt tamamlanamadı."
+    end
+
+    # Milliseconds spent waiting for the answers to this student's earlier
+    # messages in the topic.
+    def wait_for_previous_answer(source)
+      return 0 unless source.post_number.to_i > 1
+      earlier = AiGeneration.where(topic_id: source.topic_id, state: %w[queued generating persisting])
+        .where(source_post_id: source.topic.posts.where("post_number < ?", source.post_number).select(:id))
+      return 0 unless earlier.exists?
+      sleep(1) while elapsed < PREVIOUS_ANSWER_WAIT_SECONDS * 1000 && earlier.exists?
+      elapsed
+    end
+
     def save_snapshot!(raw, state: "generating", persist: true)
       @generation.assign_attributes(raw: raw, state: state, metrics: @metrics, sequence: @generation.sequence + 1)
       @generation.save! if persist
@@ -572,12 +630,22 @@ module SorumatikOcr
 
     def build_contents(source)
       recent = source.topic.posts.where(post_type: Post.types[:regular]).where("post_number <= ?", source.post_number).order(post_number: :desc).limit(20).to_a
-      history = ([source.topic.first_post] + recent).compact.uniq(&:id).sort_by(&:post_number)
-      guardian = Guardian.new(source.user)
-      history.select! { |post| post.deleted_at.nil? && guardian.can_see?(post) }
       bot_username = SiteSetting.gemini_ai_solve_bot_username.to_s.downcase
       bot_id = defined?(::User) && ::User.respond_to?(:find_by_username) ? ::User.find_by_username(SiteSetting.gemini_ai_solve_bot_username)&.id : nil
-      
+      # Answers to earlier messages that were saved after this message arrived.
+      late = []
+      if bot_id && source.post_number.to_i > 1
+        late = source.topic.posts.where(post_type: Post.types[:regular], user_id: bot_id).where("post_number > ?", source.post_number)
+          .where("reply_to_post_number < ?", source.post_number).order(post_number: :desc).limit(5).to_a
+      end
+      # An answer belongs right after the message it answers, whenever it was saved.
+      history = ([source.topic.first_post] + recent + late).compact.uniq(&:id).sort_by do |post|
+        answers = bot_id && post.user_id == bot_id ? post.reply_to_post_number : nil
+        [answers || post.post_number, answers ? 1 : 0, post.post_number]
+      end
+      guardian = Guardian.new(source.user)
+      history.select! { |post| post.deleted_at.nil? && guardian.can_see?(post) }
+
       contents = []
       history.each do |post|
         is_bot = (bot_id && post.user_id == bot_id) || (post.user&.username&.downcase == bot_username)

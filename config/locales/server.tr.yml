@@ -53,6 +53,16 @@ tr:
     sorumatik_ai_generation_streaming_percent: "[Sorumatik OCR & AI] Canlı yapay zeka akışını alacak kullanıcı yüzdesi (0-100)"
     sorumatik_client_heartbeat_timeout_seconds: "[Sorumatik OCR & AI] Cihazdan sinyal gelmezse sunucunun cevabı devralmadan önce beklediği saniye"
     gemini_ai_proxy_max_concurrent_streams: "[Sorumatik OCR & AI] Yapay zeka vekilinden aynı anda geçebilecek en fazla Gemini akışı (yaklaşık UNICORN_WORKERS sayısının yarısı)"
+  system_messages:
+    sorumatik_ai_credit:
+      title: "Yapay zekâ kredisi bitti"
+      subject_template: "Yapay zekâ kredisi bitti, sorular cevapsız bekliyor"
+      text_body_template: |
+        Google Gemini, ön ödemeli kredi bittiği için soruları cevaplamıyor (hata 402).
+
+        Yapman gereken: [Google AI Studio faturalandırma](https://aistudio.google.com/billing) sayfasından kredi yükle.
+
+        Son 24 saatte bekleyen sorular, kredi gelince en geç 10 dakika içinde kendiliğinden cevaplanır. Kredi gelmezse 12 saat sonra yeniden haber veririz.
   sorumatik_ocr:
     api_key_missing: "Gemini OCR API anahtarı sunucuda tanımlı değil."
     image_missing: "İstekte görsel bulunamadı."

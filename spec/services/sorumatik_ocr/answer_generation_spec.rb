@@ -95,6 +95,35 @@ describe SorumatikOcr::AnswerGeneration do
     expect(contents.to_s).not_to include(future.raw)
     expect(contents.to_s).not_to include(whisper.raw)
   end
+
+  it "answers a second message sent before the first answer was saved" do
+    first = described_class.start!(source)
+    followup = Fabricate(:post, topic: source.topic, user: user, raw: "Bu adımı açıkla @sorumatik_ai")
+    second = described_class.start!(followup)
+
+    first.update!(state: "persisting", raw: "İlk cevap", provider_completed: true)
+    described_class.new(first).persist!
+    contents = described_class.new(second).send(:build_contents, followup)
+    expect(contents.map { |message| message[:role] }).to eq(%w[user model user])
+    expect(contents[1][:parts].first[:text]).to eq("İlk cevap")
+
+    second.update!(state: "persisting", raw: "İkinci cevap", provider_completed: true)
+    described_class.new(second).persist!
+    expect(first.reload.state).to eq("completed")
+    expect(second.reload.state).to eq("completed")
+    expect(second.post.reply_to_post_number).to eq(followup.post_number)
+  end
+
+  it "never saves two answers to the same message" do
+    record = described_class.start!(source)
+    Fabricate(:post, topic: source.topic, user: user, raw: "Hızlı cevap lütfen")
+    Fabricate(:post, topic: source.topic, user: bot, reply_to_post_number: 1, raw: "Başka yoldan gelen cevap")
+    record.update!(state: "persisting", raw: "Geç kalan cevap", provider_completed: true)
+    described_class.new(record).persist!
+    expect(record.reload.post_id).to be_nil
+    expect(source.topic.posts.where(user_id: bot.id).count).to eq(1)
+  end
+
   it "skips versioned mobile sources and refuses queued server generation" do
     source.custom_fields["client_edge_solve"] = "true"
     source.custom_fields["mobile_answer_protocol"] = "2"

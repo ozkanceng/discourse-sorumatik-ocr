@@ -68,6 +68,7 @@ class Post
   def self.types; { regular: 1 }; end
 end
 
+require "minitest/mock"
 require_relative "../lib/sorumatik_ocr/gemini_answer_stream"
 require_relative "../lib/sorumatik_ocr/api_answer_stream"
 require_relative "../lib/sorumatik_ocr/answer_generation"
@@ -314,6 +315,104 @@ class ServerAnswerLifecycleTest < Minitest::Test
     end
     assert_equal %i[gemini], used
     assert_equal "gemini", gen.metrics["backend"]
+  end
+
+  Failure = SorumatikOcr::GeminiAnswerStream::Failure
+
+  # Runs one generation against one scripted Gemini call.
+  def run_with(gen, deltas, error, level: "high", model: "gemini-3.8-flash")
+    levels = []
+    provider = lambda do |**options|
+      levels << options[:payload][:generationConfig].dig(:thinkingConfig, :thinkingLevel)
+      FakeStream.new(deltas, error && Failure.new(error))
+    end
+    alerts = []
+    runner = SorumatikOcr::AnswerGeneration.new(gen)
+    runner.define_singleton_method(:persist!) { gen.update!(state: "completed") }
+    SiteSetting.stub(:gemini_ai_solve_thinking_level, level) do
+      SiteSetting.stub(:gemini_ai_solve_model, model) do
+        SorumatikOcr::CreditAlert.stub(:notify!, -> { alerts << gen.state }) do
+          SorumatikOcr::GeminiAnswerStream.stub(:new, provider) { runner.run! }
+        end
+      end
+    end
+    [levels, alerts]
+  end
+
+  def test_timeout_waits_for_recovery_and_thinks_less_next_time
+    gen = queued_generation
+    levels, = run_with(gen, [], "generation_timeout")
+    assert_equal ["high"], levels
+    assert_equal "failed", gen.state
+    assert_equal true, gen.error[:retryable]
+    assert_match(/haber vereceğiz/, gen.error[:message])
+    assert_equal 1, gen.attempts, "a long answer costs money, so it uses up an attempt"
+    assert_empty Jobs.enqueued
+
+    gen.update!(state: "queued", metrics: gen.metrics.merge("recover_attempts" => 1))
+    levels, = run_with(gen, ["Cevap 4"], nil)
+    assert_equal ["medium"], levels
+    assert_equal "completed", gen.state
+    assert_equal "Cevap 4", gen.raw
+  end
+
+  def test_last_recovery_does_not_promise_another_one
+    gen = queued_generation
+    gen.metrics = { "recover_attempts" => 2, "timed_out" => true }
+    run_with(gen, [], "generation_timeout")
+    assert_equal 2, gen.metrics["recover_attempts"], "a new run must not reset the recovery count"
+    assert_equal "Yanıt tamamlanamadı.", gen.error[:message]
+  end
+
+  def test_a_lower_thinking_setting_is_never_raised
+    gen = queued_generation
+    gen.metrics = { "timed_out" => true }
+    levels, = run_with(gen, ["Cevap"], nil, level: "low")
+    assert_equal ["low"], levels
+  end
+
+  def test_timeout_after_text_is_final
+    gen = queued_generation
+    run_with(gen, ["Yarım"], "generation_timeout")
+    assert_equal "failed", gen.state
+    assert_equal "Yarım", gen.raw
+    assert_equal false, gen.error[:retryable]
+  end
+
+  def test_missing_credit_waits_without_using_attempts_and_alerts_once_failed
+    gen = queued_generation
+    _, alerts = run_with(gen, [], "provider_402")
+    assert_equal "failed", gen.state
+    assert_equal true, gen.error[:retryable]
+    assert_equal 0, gen.attempts
+    assert_match(/haber vereceğiz/, gen.error[:message])
+    assert_equal ["failed"], alerts
+    assert_empty Jobs.enqueued, "no quick retries: the credit does not come back in seconds"
+  end
+
+  def test_provider_outage_is_left_to_recovery_after_three_quick_tries
+    gen = queued_generation
+    gen.attempts = 2
+    _, alerts = run_with(gen, [], "provider_503")
+    assert_equal "failed", gen.state
+    assert_equal true, gen.error[:retryable]
+    assert_equal 0, gen.attempts
+    assert_empty alerts
+  end
+
+  def test_unknown_errors_stay_final
+    gen = queued_generation
+    run_with(gen, [], "blocked")
+    assert_equal false, gen.error[:retryable]
+    assert_equal "Yanıt tamamlanamadı.", gen.error[:message]
+  end
+
+  def test_fallback_mark_survives_a_second_run
+    gen = queued_generation
+    gen.metrics = { "fallback" => true }
+    run_with(gen, [], "provider_503")
+    assert_equal "queued", gen.state
+    assert_equal true, gen.metrics["fallback"]
   end
 
   def test_quota_exceeded_is_final_and_never_goes_to_gemini

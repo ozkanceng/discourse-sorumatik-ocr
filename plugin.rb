@@ -85,6 +85,8 @@ after_initialize do
 
   require_relative "lib/sorumatik_ocr/security_policy"
   require_relative "lib/sorumatik_ocr/proxy_capacity"
+  require_relative "lib/sorumatik_ocr/duplicate_bot_reply"
+  require_relative "lib/sorumatik_ocr/credit_alert"
   require_relative "lib/sorumatik_ocr/rollout_flags"
   require_relative "lib/sorumatik_ocr/blackboard_flags"
   require_relative "lib/sorumatik_ocr/app_flags"
@@ -264,16 +266,11 @@ after_initialize do
     end
 
     # Genel Mükerrer Bot Cevabı Koruması:
-    # Herhangi bir kullanıcı mesajından sonra birden fazla bot cevabı üretilmesini engelle
+    # Aynı kullanıcı mesajına birden fazla bot cevabı yazılmasını engelle
     if is_bot_user && topic.present? && topic.custom_fields["ai_module_handled"] != "true"
-      last_user_post = topic.posts.where.not(user_id: user.id).order(:post_number).last
-      if last_user_post.present?
-        existing_bot_replies = topic.posts.where(user_id: user.id).where("post_number > ?", last_user_post.post_number)
-        existing_bot_replies = existing_bot_replies.where.not(id: id) if id.present?
-        if existing_bot_replies.exists?
-          Rails.logger.info("[Sorumatik AI] Suppressing duplicate bot response (#{user.username}) on topic ##{topic.id} after post ##{last_user_post.post_number}")
-          errors.add(:base, "Bu soru/mesaj için zaten bir bot yanıtı mevcut.")
-        end
+      if SorumatikOcr::DuplicateBotReply.exists?(self, topic)
+        Rails.logger.info("[Sorumatik AI] Suppressing duplicate bot response (#{user.username}) on topic ##{topic.id} reply_to=#{reply_to_post_number.inspect}")
+        errors.add(:base, "Bu soru/mesaj için zaten bir bot yanıtı mevcut.")
       end
     end
   end
@@ -317,15 +314,11 @@ after_initialize do
     end
 
     # Genel Mükerrer Bot Cevabı Koruması:
-    # Herhangi bir kullanıcı mesajından sonra birden fazla bot cevabı üretilmesini engelle
+    # Aynı kullanıcı mesajına birden fazla bot cevabı yazılmasını engelle
     if is_bot && t.present? && t.custom_fields["ai_module_handled"] != "true"
-      last_user_post = t.posts.where.not(user_id: post.user_id).order(:post_number).last
-      if last_user_post.present?
-        existing_bot_replies = t.posts.where(user_id: post.user_id).where("post_number > ?", last_user_post.post_number)
-        if existing_bot_replies.exists?
-          Rails.logger.info("[Sorumatik AI] Halting duplicate bot response (#{post.user.username}) on topic ##{t.id} after post ##{last_user_post.post_number}")
-          throw(:abort)
-        end
+      if SorumatikOcr::DuplicateBotReply.exists?(post, t)
+        Rails.logger.info("[Sorumatik AI] Halting duplicate bot response (#{post.user.username}) on topic ##{t.id} reply_to=#{post.reply_to_post_number.inspect}")
+        throw(:abort)
       end
     end
   end

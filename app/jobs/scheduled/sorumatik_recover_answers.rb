@@ -4,18 +4,23 @@ module ::Jobs
   class SorumatikRecoverAnswers < ::Jobs::Scheduled
     every 1.minute
 
-    MAX_RECOVER_ATTEMPTS = 2
+    MAX_RECOVER_ATTEMPTS = SorumatikOcr::AnswerGeneration::MAX_RECOVER_ATTEMPTS
+    # Longer than the slowest live worker, so a running answer is never taken over.
+    STALE_SECONDS = SorumatikOcr::AnswerGeneration::MAX_SECONDS + SorumatikOcr::GeminiAnswerStream::WRITING_SECONDS + 15
+    # Without provider credit every call fails at once and costs nothing, so
+    # these answers wait for the credit instead of using up their attempts.
+    CREDIT_RETRY_INTERVAL = 10.minutes
 
     def execute(_args)
       # 0. Hand device-generated answers whose heartbeat stopped back to the server
       recover_stale_client_generations!
 
-      stale_cutoff = (SorumatikOcr::AnswerGeneration::MAX_SECONDS + 15).seconds.ago
+      stale_cutoff = STALE_SECONDS.seconds.ago
       has_heartbeat = SorumatikOcr::AiGeneration.respond_to?(:column_names) &&
                       SorumatikOcr::AiGeneration.column_names.include?("heartbeat_at")
       stale_sql = has_heartbeat ? "COALESCE(heartbeat_at, updated_at) < ?" : "updated_at < ?"
 
-      # 1. Recover stalled AiGeneration records (queued/persisting/generating stuck > MAX_SECONDS + 15s)
+      # 1. Recover stalled AiGeneration records (queued/persisting/generating stuck > STALE_SECONDS)
       SorumatikOcr::AiGeneration.where(state: %w[queued persisting generating]).where(stale_sql, stale_cutoff).find_each do |generation|
         if generation.state == "generating"
           generation.with_lock do
@@ -75,14 +80,19 @@ module ::Jobs
         .where("updated_at < ?", 30.seconds.ago)
         .where("created_at > ?", 24.hours.ago)
         .find_each do |generation|
+          error_code = (generation.error&.dig("code") || generation.error&.dig(:code)).to_s
+          waits_for_credit = error_code == SorumatikOcr::AnswerGeneration::CREDIT_EXHAUSTED
           attempts = (generation.metrics&.dig("recover_attempts") || 0).to_i
-          next if attempts >= MAX_RECOVER_ATTEMPTS
+          if waits_for_credit
+            next if generation.updated_at > CREDIT_RETRY_INTERVAL.ago
+          elsif attempts >= MAX_RECOVER_ATTEMPTS
+            next
+          end
 
           source = generation.source_post
           next if SorumatikOcr::SecurityPolicy.spam_or_ineligible_post?(source)
 
-          error_code = (generation.error&.dig("code") || generation.error&.dig(:code)).to_s
-          # Don't retry non-retryable errors (e.g. missing_api_key, access_revoked, generation_timeout, ineligible_source)
+          # Don't retry non-retryable errors (e.g. missing_api_key, access_revoked, blocked, ineligible_source)
           retryable = generation.error&.dig("retryable")
           retryable = generation.error&.dig(:retryable) if retryable.nil?
           next if retryable == false && !%w[worker_interrupted persistence_failed].include?(error_code)
@@ -99,7 +109,7 @@ module ::Jobs
             generation.update!(
               state: new_state,
               error: nil,
-              metrics: (generation.metrics || {}).merge("recover_attempts" => attempts + 1),
+              metrics: (generation.metrics || {}).merge("recover_attempts" => waits_for_credit ? attempts : attempts + 1),
               sequence: generation.sequence + 1
             )
           end
@@ -154,16 +164,9 @@ module ::Jobs
           attempts = topic.custom_fields["sorumatik_recover_attempts"].to_i
           next if attempts >= MAX_RECOVER_ATTEMPTS
 
-          # If generation exists and failed non-retryably or already exhausted recover_attempts, skip
-          if gen && gen.state == "failed"
-            gen_attempts = (gen.metrics&.dig("recover_attempts") || 0).to_i
-            next if gen_attempts >= MAX_RECOVER_ATTEMPTS
-
-            retryable = gen.error&.dig("retryable")
-            retryable = gen.error&.dig(:retryable) if retryable.nil?
-            err_code = (gen.error&.dig("code") || gen.error&.dig(:code)).to_s
-            next if retryable == false && !%w[worker_interrupted persistence_failed].include?(err_code)
-          end
+          # A failed answer is recover_failed_generations!'s work: it knows which
+          # errors may run again, how often and when.
+          next if gen && gen.state == "failed"
 
           topic.custom_fields["sorumatik_recover_attempts"] = attempts + 1
           topic.save_custom_fields(true)

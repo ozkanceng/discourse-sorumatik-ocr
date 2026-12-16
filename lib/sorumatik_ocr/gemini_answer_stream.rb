@@ -16,6 +16,10 @@ module SorumatikOcr
       end
     end
 
+    # A student already reading an answer gets this long to see it finish, even
+    # past the deadline (99% of answers are written in 12 seconds).
+    WRITING_SECONDS = 40
+
     def initialize(model:, api_key:, payload:, deadline:, metrics:)
       @model, @api_key, @payload, @deadline, @metrics = model, api_key, payload, deadline, metrics
     end
@@ -47,7 +51,7 @@ module SorumatikOcr
         @metrics["provider_attempts"] = attempts
         finished = false
         uri = endpoint
-        Timeout.timeout(remaining) do
+        Timeout.timeout(remaining + WRITING_SECONDS) do
           Net::HTTP.start(uri.host, uri.port, use_ssl: uri.scheme == "https", open_timeout: [10, remaining].min, read_timeout: remaining) do |http|
             request = Net::HTTP::Post.new(uri.request_uri)
             request["Content-Type"] = "application/json"
@@ -70,12 +74,18 @@ module SorumatikOcr
                 raise Failure.new("incomplete_#{finish.downcase}") if finish && finish != "STOP"
                 candidate.dig("content", "parts").to_a.each do |part|
                   next if part["thought"] || part["text"].to_s.empty?
-                  visible = true
+                  unless visible
+                    visible = true
+                    @deadline = [@deadline, Process.clock_gettime(Process::CLOCK_MONOTONIC) + WRITING_SECONDS].max
+                  end
                   yield part["text"]
                 end
                 finished = true if finish == "STOP"
               end
-              response.read_body { |bytes| parser.feed(bytes, &consume) }
+              response.read_body do |bytes|
+                remaining # The API's keep-alive pings carry no data but must not extend the deadline.
+                parser.feed(bytes, &consume)
+              end
               parser.finish(&consume)
             end
           end

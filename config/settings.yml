@@ -159,6 +159,49 @@ plugins:
   sorumatik_app_private_question_beta_usernames:
     default: ""
     client: false
+  sorumatik_app_pro_after_answer_percent:
+    default: 0
+    min: 0
+    max: 100
+    client: false
+  sorumatik_app_guest_question_percent:
+    default: 0
+    min: 0
+    max: 100
+    client: false
+  sorumatik_app_lesson_shelf_percent:
+    default: 0
+    min: 0
+    max: 100
+    client: false
+  sorumatik_app_exam_goal_percent:
+    default: 0
+    min: 0
+    max: 100
+    client: false
+  sorumatik_app_reminders_v2_percent:
+    default: 0
+    min: 0
+    max: 100
+    client: false
+  sorumatik_app_beta_usernames:
+    default: ""
+    client: false
+  sorumatik_exam_date_lgs:
+    default: "2027-06-13"
+    regex: '^\d{4}-\d{2}-\d{2}$'
+    client: false
+  sorumatik_exam_date_tyt:
+    default: "2027-06-19"
+    regex: '^\d{4}-\d{2}-\d{2}$'
+    client: false
+  sorumatik_exam_date_ayt:
+    default: "2027-06-20"
+    regex: '^\d{4}-\d{2}-\d{2}$'
+    client: false
+  sorumatik_exam_dates_confirmed:
+    default: false
+    client: false
   sorumatik_blackboard_engine_v5_percent:
     default: 0
     min: 0
@@ -210,6 +253,56 @@ plugins:
     max: 100
     client: false
   sorumatik_blackboard_photo_marks_percent:
+    default: 0
+    min: 0
+    max: 100
+    client: false
+  sorumatik_blackboard_show_figure_percent:
+    default: 0
+    min: 0
+    max: 100
+    client: false
+  sorumatik_blackboard_end_card_v2_percent:
+    default: 0
+    min: 0
+    max: 100
+    client: false
+  sorumatik_blackboard_end_quiz_percent:
+    default: 0
+    min: 0
+    max: 100
+    client: false
+  sorumatik_blackboard_step_explain_percent:
+    default: 0
+    min: 0
+    max: 100
+    client: false
+  sorumatik_blackboard_step_report_percent:
+    default: 0
+    min: 0
+    max: 100
+    client: false
+  sorumatik_blackboard_resume_video_percent:
+    default: 0
+    min: 0
+    max: 100
+    client: false
+  sorumatik_blackboard_figure_request_percent:
+    default: 0
+    min: 0
+    max: 100
+    client: false
+  sorumatik_blackboard_share_page_percent:
+    default: 0
+    min: 0
+    max: 100
+    client: false
+  sorumatik_blackboard_summary_card_percent:
+    default: 0
+    min: 0
+    max: 100
+    client: false
+  sorumatik_blackboard_graph_explorer_percent:
     default: 0
     min: 0
     max: 100

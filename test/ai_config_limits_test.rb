@@ -63,6 +63,7 @@ require_relative "../lib/sorumatik_ocr/security_policy"
 require_relative "../lib/sorumatik_ocr/answer_generation"
 require_relative "../lib/sorumatik_ocr/blackboard_flags"
 require_relative "../lib/sorumatik_ocr/app_flags"
+require_relative "../lib/sorumatik_ocr/exam_dates"
 require_relative "../app/controllers/sorumatik_ocr/ai_controller"
 require_relative "../app/controllers/sorumatik_ocr/ai_config_controller"
 
@@ -78,6 +79,10 @@ class AiConfigLimitsTest < Minitest::Test
 
     def request
       FakeRequest.new("127.0.0.1")
+    end
+
+    def params
+      {}
     end
 
     def render(json:, status: 200)

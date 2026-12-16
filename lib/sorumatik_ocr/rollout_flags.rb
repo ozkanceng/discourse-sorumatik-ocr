@@ -7,22 +7,24 @@ module SorumatikOcr
   #
   # A signed-in user lands in a stable bucket per flag (hash of the flag name
   # and user id), so raising the percentage only adds users. Anonymous users
-  # get a flag only at 100%. Usernames in the beta setting get every flag.
+  # get a flag only at 100%, unless the caller passes [visitor], the random id
+  # the app keeps for them. Usernames in the beta setting get every flag.
   module RolloutFlags
     module_function
 
-    def enabled?(key, user, percent:, beta_usernames: "")
+    def enabled?(key, user, percent:, beta_usernames: "", visitor: nil)
       return true if beta?(user, beta_usernames)
       percent = percent.to_i.clamp(0, 100)
       return false if percent <= 0
       return true if percent >= 100
-      return false unless user&.id
+      id = user&.id || visitor
+      return false unless id
 
-      bucket(key, user.id) < percent
+      bucket(key, id) < percent
     end
 
-    def bucket(key, user_id)
-      Digest::SHA256.hexdigest("#{key}:#{user_id}")[0, 8].to_i(16) % 100
+    def bucket(key, id)
+      Digest::SHA256.hexdigest("#{key}:#{id}")[0, 8].to_i(16) % 100
     end
 
     def beta?(user, usernames)

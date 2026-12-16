@@ -67,6 +67,11 @@ module SiteSetting
                   :sorumatik_blackboard_answer_mark_percent, :sorumatik_blackboard_lesson_pool_percent,
                   :sorumatik_blackboard_step_build_percent, :sorumatik_blackboard_graph_points_percent,
                   :sorumatik_blackboard_photo_marks_percent,
+                  :sorumatik_blackboard_show_figure_percent, :sorumatik_blackboard_end_card_v2_percent,
+                  :sorumatik_blackboard_end_quiz_percent, :sorumatik_blackboard_step_explain_percent,
+                  :sorumatik_blackboard_step_report_percent, :sorumatik_blackboard_resume_video_percent,
+                  :sorumatik_blackboard_figure_request_percent, :sorumatik_blackboard_share_page_percent,
+                  :sorumatik_blackboard_summary_card_percent, :sorumatik_blackboard_graph_explorer_percent,
                   :sorumatik_blackboard_disabled_features
   end
 end
@@ -79,6 +84,7 @@ require_relative "../lib/sorumatik_ocr/security_policy"
 require_relative "../lib/sorumatik_ocr/answer_generation"
 require_relative "../lib/sorumatik_ocr/blackboard_flags"
 require_relative "../lib/sorumatik_ocr/app_flags"
+require_relative "../lib/sorumatik_ocr/exam_dates"
 require_relative "../lib/sorumatik_ocr/response_schema"
 require_relative "../app/controllers/sorumatik_ocr/ai_controller"
 require_relative "../app/controllers/sorumatik_ocr/ai_config_controller"
@@ -104,6 +110,11 @@ class BlackboardV5ServerTest < Minitest::Test
     flags = Flags.for_user(FakeUser.new(7, "ayse"))
     assert_equal Flags::KEYS.sort, flags.keys.sort
     assert(flags.values.none?)
+  end
+
+  def test_the_flags_of_3_3_35_are_known
+    assert_empty %w[show_figure end_card_v2 end_quiz step_explain step_report resume_video figure_request
+                    share_page summary_card graph_explorer] - Flags::KEYS
   end
 
   def test_hundred_percent_reaches_anonymous_requests_too
@@ -196,6 +207,9 @@ class BlackboardV5ServerTest < Minitest::Test
       attr_reader :rendered
       def request
         BlackboardV5ServerTest::FakeRequest.new("127.0.0.1", {})
+      end
+      def params
+        {}
       end
       def render(json:, status: 200)
         (@rendered = { json: json, status: status })

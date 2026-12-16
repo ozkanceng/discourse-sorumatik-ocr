@@ -82,7 +82,9 @@ module SorumatikOcr
         # Kara Tahta v5 rollout; missing keys mean off on the client.
         blackboard_flags: BlackboardFlags.for_user(current_user),
         # App shell rollout (chat-first home); a missing block means off on the client.
-        app_flags: AppFlags.for_user(current_user),
+        # [visitor] is a random id, so some flags can also be rolled out before the login.
+        app_flags: AppFlags.for_user(current_user, visitor: params[:visitor]),
+        exam_dates: ExamDates.current,
         # Proxy request limits, so apps size prompts before sending instead of hitting 413.
         max_prompt_chars: AiController::MAX_PROMPT_CHARS,
         max_system_instruction_chars: AiController::MAX_SYSTEM_INSTRUCTION_CHARS,

@@ -17,8 +17,8 @@ module SorumatikOcr
   # the account is another one, so the app keeps what a visitor already saw.
   module AppFlags
     OWN_BETA_KEYS = %w[chat_shell private_question].freeze
-    KEYS = (OWN_BETA_KEYS + %w[pro_after_answer guest_question lesson_shelf exam_goal reminders_v2]).freeze
-    VISITOR_KEYS = %w[pro_after_answer guest_question lesson_shelf].freeze
+    KEYS = (OWN_BETA_KEYS + %w[pro_after_answer guest_question lesson_shelf exam_goal reminders_v2 design_v2]).freeze
+    VISITOR_KEYS = %w[pro_after_answer guest_question lesson_shelf design_v2].freeze
     VISITOR_ID = /\A\h{8}-\h{4}-\h{4}-\h{4}-\h{12}\z/.freeze
 
     module_function

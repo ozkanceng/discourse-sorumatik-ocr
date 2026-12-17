@@ -92,6 +92,7 @@ after_initialize do
   require_relative "lib/sorumatik_ocr/app_flags"
   require_relative "lib/sorumatik_ocr/exam_dates"
   require_relative "lib/sorumatik_ocr/guest_claim"
+  require_relative "lib/sorumatik_ocr/material_library"
   require_relative "lib/sorumatik_ocr/response_schema"
   require_relative "app/controllers/sorumatik_ocr/ocr_controller"
   require_relative "app/controllers/sorumatik_ocr/ai_solve_controller"
@@ -105,6 +106,7 @@ after_initialize do
   require_relative "lib/sorumatik_ocr/answer_generation"
   require_relative "app/controllers/sorumatik_ocr/ai_generations_controller"
   require_relative "app/controllers/sorumatik_ocr/study_rooms_controller"
+  require_relative "app/controllers/sorumatik_ocr/materials_controller"
   require_dependency "jobs/base" unless defined?(::Jobs::Base)
   require_relative "app/jobs/regular/sorumatik_generate_answer"
   require_relative "app/jobs/regular/sorumatik_fallback_answer"
@@ -123,6 +125,13 @@ after_initialize do
   # avoiding JSON string/Hash mismatch or DB pool contention on the 80ms stream hot path.
   MessageBus.register_client_message_filter("/sorumatik/ai-answer/") do |_message|
     true
+  end
+
+  # A material just shared (its answer is the second post) shows at once.
+  on(:post_created) do |post, _opts|
+    if post.post_number == 2 && SorumatikOcr::MaterialLibrary::TYPES.key?(post.topic&.category_id)
+      SorumatikOcr::MaterialLibrary.clear
+    end
   end
 
   on(:post_created) do |post, _opts|
@@ -215,6 +224,7 @@ after_initialize do
     post "/save-solution" => "ai_config#save_solution"
     post "/private-question" => "private_questions#create"
     post "/guest-claim" => "guest_claims#create"
+    get  "/materials" => "materials#index"
     get  "/ai-generations/active" => "ai_generations#active"
     post "/ai-generations" => "ai_generations#create"
     post "/ai-generations/claim" => "ai_generations#claim"

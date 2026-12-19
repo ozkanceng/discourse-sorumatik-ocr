@@ -194,6 +194,11 @@ plugins:
     min: 0
     max: 100
     client: false
+  sorumatik_app_cinematic_guide_percent:
+    default: 0
+    min: 0
+    max: 100
+    client: false
   sorumatik_app_beta_usernames:
     default: ""
     client: false

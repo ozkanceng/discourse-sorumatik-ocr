@@ -18,10 +18,13 @@ module SorumatikOcr
   #
   # `center_camera`: a camera button in the middle of the app's bottom bar
   # (Camera / Gallery from every tab). Apps before it ignore the key.
+  #
+  # `cinematic_guide`: the 7-scene continuous chalk-line cinematic showcase in
+  # the app's "How it works" guide screen. Apps before 3.3.36 ignore the key.
   module AppFlags
     OWN_BETA_KEYS = %w[chat_shell private_question].freeze
-    KEYS = (OWN_BETA_KEYS + %w[pro_after_answer guest_question lesson_shelf exam_goal reminders_v2 design_v2 center_camera]).freeze
-    VISITOR_KEYS = %w[pro_after_answer guest_question lesson_shelf design_v2 center_camera].freeze
+    KEYS = (OWN_BETA_KEYS + %w[pro_after_answer guest_question lesson_shelf exam_goal reminders_v2 design_v2 center_camera cinematic_guide]).freeze
+    VISITOR_KEYS = %w[pro_after_answer guest_question lesson_shelf design_v2 center_camera cinematic_guide].freeze
     VISITOR_ID = /\A\h{8}-\h{4}-\h{4}-\h{4}-\h{12}\z/.freeze
 
     module_function

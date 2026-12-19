@@ -70,6 +70,7 @@ module SiteSetting
                   :sorumatik_app_lesson_shelf_percent, :sorumatik_app_exam_goal_percent,
                   :sorumatik_app_reminders_v2_percent, :sorumatik_app_beta_usernames,
                   :sorumatik_app_design_v2_percent, :sorumatik_app_center_camera_percent,
+                  :sorumatik_app_cinematic_guide_percent,
                   :sorumatik_exam_date_lgs, :sorumatik_exam_date_tyt, :sorumatik_exam_date_ayt,
                   :sorumatik_exam_dates_confirmed
   end
@@ -93,7 +94,7 @@ class AppFlagsTest < Minitest::Test
   end
   FakeRequest = Struct.new(:remote_ip, :headers)
   Flags = SorumatikOcr::AppFlags
-  NEW_KEYS = %w[pro_after_answer guest_question lesson_shelf exam_goal reminders_v2 design_v2 center_camera].freeze
+  NEW_KEYS = %w[pro_after_answer guest_question lesson_shelf exam_goal reminders_v2 design_v2 center_camera cinematic_guide].freeze
   VISITOR = "3f2b8c1e-5d4a-4b6f-9c7d-0a1b2c3d4e5f"
 
   def setup
